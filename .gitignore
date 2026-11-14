@@ -1,6 +1,9 @@
-__pycache__/
+# Local configuration and generated output across projects
+**/.esphome/
+**/secrets.yaml
+**/__pycache__/
 *.pyc
-
-# Local ESPHome device config -- contains real credentials, never commit
-secrets.yaml
-.esphome/
+**/node_modules/
+**/.claude/
+**/.vscode/
+.DS_Store

@@ -1,0 +1,86 @@
+
+esphome:
+  name: water-softener-levely
+  friendly_name: Water Softener Levely
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+
+ota:
+  - platform: esphome
+
+i2c:
+  sda: GPIO2
+  scl: GPIO1
+  scan: true
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [vl53l1x]
+
+vl53l1x:
+  distance_mode: long
+  update_interval: 2s
+
+sensor:
+  - platform: vl53l1x
+    distance:
+      name: "Salt Distance"
+      id: salt_distance
+
+  - platform: template
+    name: "Salt Level"
+    id: salt_level
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    icon: "mdi:cup"
+    update_interval: 5s
+    lambda: |-
+      if (isnan(id(salt_distance).state)) return NAN;
+
+      float full = id(salt_full).state;
+      float empty = id(salt_empty).state;
+      float distance = id(salt_distance).state;
+
+      if (empty <= full) return NAN;
+
+      float percent = (empty - distance) /
+                      (empty - full) * 100.0f;
+
+      return clamp(percent, 0.0f, 100.0f);
+
+number:
+  - platform: template
+    name: "Salt Full Distance"
+    id: salt_full
+    unit_of_measurement: "mm"
+    min_value: 50
+    max_value: 1000
+    step: 1
+    initial_value: 178
+    optimistic: true
+    restore_value: true
+
+  - platform: template
+    name: "Salt Empty Distance"
+    id: salt_empty
+    unit_of_measurement: "mm"
+    min_value: 50
+    max_value: 1200
+    step: 1
+    initial_value: 726  # lid to top of salt grid: 30.6" floor - 2" grid = 28.6"
+    optimistic: true
+    restore_value: true
