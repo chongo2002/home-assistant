@@ -20,6 +20,5 @@ cd home-assistant
 
 ESPHome configurations use project-local component directories. Run ESPHome from `crowe-panel/` or `water-softener-levely/` as appropriate. Store credentials in each project's ignored `secrets.yaml`. Arn0's per-TV overrides belong in its ignored `src/js/config.local.js`.
 
-The CrowPanel project was previously at `chongo2002/esphome-crowpanel-579`; its files now live under `crowe-panel/`. Arn0 includes the local working copy and pending customizations from `arn0-tv`, derived from [NelsonEU/arn0-tv](https://github.com/NelsonEU/arn0-tv). Each project keeps its own attribution and licensing information. The CrowPanel and Arn0 MIT licenses apply to their respective folders; do not assume they cover the voice model or other imported assets.
+Arn0 includes the local working copy and customizations from `arn0-tv`, derived from [NelsonEU/arn0-tv](https://github.com/NelsonEU/arn0-tv). Each project keeps its own attribution and licensing information. The CrowPanel and Arn0 MIT licenses apply to their respective folders; do not assume they cover the voice model or other imported assets.
 
-Generated ESPHome caches, firmware build output, TV signing material, and local secrets are excluded from version control.
