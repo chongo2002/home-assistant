@@ -39,7 +39,9 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret ota_password
+    # Bare block inherits the api encryption key and requires encrypted uploads.
+    # The key authenticates the uploader, so no separate OTA password is needed.
+    encryption:
 
 spi:
   clk_pin: GPIO12
