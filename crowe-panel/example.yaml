@@ -22,7 +22,10 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret ota_password
+    # Inherits the api encryption key; no separate OTA password needed.
+    # A device still running password-only OTA firmware needs one migration
+    # install with `password:` plus `allow_plaintext_upload: true` here first.
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
