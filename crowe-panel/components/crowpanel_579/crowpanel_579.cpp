@@ -98,35 +98,16 @@ void CrowPanel579::display() {
   send_command_(0x20);
   this->wait_busy_();
 
-  // After each refresh, copy the framebuffer to Old RAM on both chips.
-  // The SSD1683 selects per-pixel waveform phases by comparing Old RAM vs
-  // New RAM. The 0xF7 sequence does not auto-update Old RAM, so without this
-  // sync, Old RAM stays at the all-white init state. On the next refresh,
-  // pixels that should transition black→white are seen as white→white (no-op)
-  // and never clear — the display appears frozen after the first update.
+  // The 0xF7 OTP waveform auto-copies New→Old RAM after refresh. If display()
+  // is called again with the same content, Old=New means the W→W phase fires,
+  // but the waveform first drives all pixels black, then only runs B→W
+  // transitions — W→W pixels stay black permanently. Reset Old RAM to 0x00
+  // (all-black) so every future display() call fires the B→W transition for
+  // all white pixels, equivalent to a full refresh every time.
   set_ram_slave_();
-  send_command_(0xA6);
-  this->dc_pin_->digital_write(true);
-  this->enable();
-  for (uint32_t y = 0; y < 272; y++) {
-    uint32_t row = y * BYTES_PER_ROW;
-    for (uint32_t b = 0; b < BYTES_PER_HALF_ROW; b++)
-      this->write_byte(this->buffer_[row + b]);
-    if (y % 68 == 0) App.feed_wdt();
-  }
-  this->disable();
-
+  write_ram_(0xA6, 0x00, 13600);
   set_ram_master_();
-  send_command_(0x26);
-  this->dc_pin_->digital_write(true);
-  this->enable();
-  for (uint32_t y = 0; y < 272; y++) {
-    uint32_t row = y * BYTES_PER_ROW;
-    for (uint32_t b = BYTES_PER_HALF_ROW - 1; b < BYTES_PER_ROW; b++)
-      this->write_byte(this->buffer_[row + b]);
-    if (y % 68 == 0) App.feed_wdt();
-  }
-  this->disable();
+  write_ram_(0x26, 0x00, 13600);
 }
 
 void CrowPanel579::draw_absolute_pixel_internal(int x, int y, Color color) {
@@ -369,33 +350,24 @@ void CrowPanel579::init_display_() {
   send_data_(0x03);     // border waveform (matches Arduino EPD_FastMode1Init)
   this->wait_busy_();
 
-  // Force a full screen clear regardless of prior display state.
-  // Setting Old RAM = 0x00 (all-black) and New RAM = 0xFF (all-white) causes
-  // every pixel to execute the black→white waveform sequence, which physically
-  // resets the panel even if it was left showing content by previous firmware.
-  // Setting both to 0xFF (white→white) is a no-op in the LUT and leaves any
-  // prior content on screen, corrupting all subsequent Old/New RAM comparisons.
+  // Initialize both RAM banks on both chips to all-black (0x00).
+  // Old RAM stays 0x00 permanently (never synced after display()).
+  // This means every display() call transitions all white pixels (0x00→0xFF),
+  // which prevents ghosting and is equivalent to a full refresh each time.
   set_ram_master_();
-  write_ram_(0x24, 0xFF, 13600);  // master new RAM = white
+  write_ram_(0x24, 0x00, 13600);  // master new RAM = all black
   set_ram_master_();
-  write_ram_(0x26, 0x00, 13600);  // master old RAM = black  ← forces real clear
+  write_ram_(0x26, 0x00, 13600);  // master old RAM = all black
   set_ram_slave_();
-  write_ram_(0xA4, 0xFF, 13600);  // slave new RAM = white
+  write_ram_(0xA4, 0x00, 13600);  // slave new RAM = all black
   set_ram_slave_();
-  write_ram_(0xA6, 0x00, 13600);  // slave old RAM = black   ← forces real clear
+  write_ram_(0xA6, 0x00, 13600);  // slave old RAM = all black
 
-  // Full refresh: black→white waveform clears all pixels to white
+  // Full refresh to bring panel to known-white state
   send_command_(0x22);
   send_data_(0xF7);
   send_command_(0x20);
   this->wait_busy_();
-
-  // Screen is now white. Sync Old RAM to white so the next display() call
-  // computes correct waveform transitions from the actual screen state.
-  set_ram_master_();
-  write_ram_(0x26, 0xFF, 13600);  // master old RAM = white (matches screen)
-  set_ram_slave_();
-  write_ram_(0xA6, 0xFF, 13600);  // slave old RAM = white (matches screen)
 
   ESP_LOGI(TAG, "Init complete");
 }
