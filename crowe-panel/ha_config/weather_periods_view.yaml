@@ -1,0 +1,138 @@
+# Lovelace view for the CrowPanel render: date on top, then big
+# Morning / Afternoon / Evening columns (icon, temperature, one word).
+# Needs sensor.weather_periods from weather_periods_template.yaml, plus the
+# card-mod (HACS) and epaper theme already used by this view.
+#
+# Install: open the e-paper dashboard -> edit -> pencil on the view ->
+# three-dot menu -> Edit in YAML, and replace the view with this. If the view
+# has other cards you want to keep, copy just the markdown card in place of
+# the old weather card.
+#
+# The card fills the full viewport height (100vh = the 272 px render height),
+# so it uses the whole panel instead of leaving blank space at the bottom.
+# Everything is bold black on white so it survives render.py's 1-bit threshold.
+
+title: Weather
+type: panel
+theme: epaper
+cards:
+  - type: markdown
+    entity_id: sensor.weather_periods   # re-render only when the sensor changes
+    content: |-
+      {%- set s = 'sensor.weather_periods' -%}
+      {%- set icons = {
+        'sunny': 'mdi:weather-sunny',
+        'clear-night': 'mdi:weather-night',
+        'partlycloudy': 'mdi:weather-partly-cloudy',
+        'cloudy': 'mdi:weather-cloudy',
+        'fog': 'mdi:weather-fog',
+        'rainy': 'mdi:weather-rainy',
+        'pouring': 'mdi:weather-pouring',
+        'snowy': 'mdi:weather-snowy',
+        'snowy-rainy': 'mdi:weather-snowy-rainy',
+        'hail': 'mdi:weather-hail',
+        'lightning': 'mdi:weather-lightning',
+        'lightning-rainy': 'mdi:weather-lightning-rainy',
+        'windy': 'mdi:weather-windy',
+        'windy-variant': 'mdi:weather-windy-variant',
+        'exceptional': 'mdi:alert-circle-outline'
+      } -%}
+      {%- set words = {
+        'sunny': 'Sunny',
+        'clear-night': 'Clear',
+        'partlycloudy': 'Some clouds',
+        'cloudy': 'Cloudy',
+        'fog': 'Foggy',
+        'rainy': 'Rain',
+        'pouring': 'Heavy rain',
+        'snowy': 'Snow',
+        'snowy-rainy': 'Sleet',
+        'hail': 'Hail',
+        'lightning': 'Thunder',
+        'lightning-rainy': 'Storms',
+        'windy': 'Windy',
+        'windy-variant': 'Windy',
+        'exceptional': 'Wild weather'
+      } -%}
+      {#- Sensor has no value yet (just installed / restarting): show today. -#}
+      {%- set label = states(s) -%}
+      {%- if not has_value(s) -%}
+        {%- set label = now().strftime('%A %B ') ~ now().day ~ now().strftime(', %Y') -%}
+      {%- endif -%}
+      ## {{ 'Tomorrow: ' if is_state_attr(s, 'tomorrow', true) else '' }}{{ label }}
+      <table><tr>
+      {%- for p in state_attr(s, 'periods') or [] %}
+      <td><b>{{ p.name }}</b>
+      {%- if p.condition %}
+      <ha-icon icon="{{ icons.get(p.condition, 'mdi:weather-cloudy') }}"></ha-icon>
+      <big>{{ p.temp if p.temp is not none else '--' }}°</big>
+      <small>{{ words.get(p.condition, p.condition | replace('-', ' ') | title) }}</small>
+      {%- else %}
+      <ha-icon icon="mdi:minus"></ha-icon>
+      <big>&nbsp;</big>
+      <small>&nbsp;</small>
+      {%- endif %}
+      </td>
+      {%- endfor %}
+      </tr></table>
+    card_mod:
+      # Same CSS at both levels: newer frontends render the markdown inside
+      # ha-markdown's shadow root (needs ha-markdown$), older ones don't.
+      style:
+        .: &weather_css |
+          ha-card {
+            height: 100vh;
+            box-sizing: border-box;
+            padding: 0 6px !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            overflow: hidden;
+          }
+          ha-markdown { padding: 0 !important; }
+          h2 {
+            margin: 6px 0 2px !important;
+            font-size: 32px !important;
+            line-height: 40px !important;
+            font-weight: 800 !important;
+            text-align: center;
+            white-space: nowrap;
+          }
+          table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+            border: none !important;
+          }
+          td {
+            text-align: center;
+            vertical-align: top;
+            padding: 4px 4px 0 !important;
+            border: none !important;
+          }
+          td + td { border-left: 3px solid #000 !important; }
+          td b {
+            display: block;
+            font-size: 28px;
+            line-height: 34px;
+            font-weight: 800;
+          }
+          td ha-icon {
+            display: block;
+            margin: 2px auto 0;
+            width: 88px;
+            --mdc-icon-size: 88px;
+          }
+          td big {
+            display: block;
+            font-size: 48px;
+            line-height: 52px;
+            font-weight: 800;
+          }
+          td small {
+            display: block;
+            font-size: 26px;
+            line-height: 32px;
+            font-weight: 700;
+          }
+        ha-markdown$: *weather_css
