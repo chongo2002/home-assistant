@@ -26,6 +26,19 @@ from playwright.sync_api import sync_playwright
 SUPERSAMPLE = 2
 THRESHOLD = 150
 
+# How long to let the page settle after the network goes idle. Frontend
+# plugins such as card-mod restyle cards *after* they first draw, and on a
+# small HA host that can take several seconds -- a fixed short wait captured
+# the unstyled card. Instead, wait at least SETTLE_MIN_MS, then keep taking
+# screenshots until two in a row are identical (or SETTLE_MAX_MS passes).
+SETTLE_MIN_MS = 4000
+SETTLE_STEP_MS = 1000
+SETTLE_MAX_MS = 20000
+
+
+def log(message: str) -> None:
+    print(f"[render.py] {message}", file=sys.stderr, flush=True)
+
 
 def render(url: str, width: int, height: int, output_path: str) -> None:
     with sync_playwright() as p:
@@ -34,9 +47,30 @@ def render(url: str, width: int, height: int, output_path: str) -> None:
             viewport={"width": width, "height": height},
             device_scale_factor=SUPERSAMPLE,
         )
+        # Surface frontend problems (e.g. a plugin failing to load) in the
+        # add-on log instead of silently screenshotting a half-styled page.
+        page.on(
+            "console",
+            lambda msg: log(f"console {msg.type}: {msg.text}")
+            if msg.type in ("error", "warning") or "CARD-MOD" in msg.text
+            else None,
+        )
+        page.on("pageerror", lambda exc: log(f"page error: {exc}"))
+
         page.goto(url, wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(1500)  # let cards/charts finish animating in
+        page.wait_for_timeout(SETTLE_MIN_MS)
+        waited = SETTLE_MIN_MS
         png_bytes = page.screenshot(type="png")
+        while waited < SETTLE_MAX_MS:
+            page.wait_for_timeout(SETTLE_STEP_MS)
+            waited += SETTLE_STEP_MS
+            latest = page.screenshot(type="png")
+            if latest == png_bytes:
+                break
+            png_bytes = latest
+        else:
+            log(f"page still changing after {SETTLE_MAX_MS} ms; using last frame")
+        log(f"captured after {waited} ms")
         browser.close()
 
     image = Image.open(io.BytesIO(png_bytes)).convert("L")

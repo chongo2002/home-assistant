@@ -1,0 +1,87 @@
+# Morning / afternoon / evening weather for the CrowPanel e-paper view.
+#
+# Lovelace can't call weather.get_forecasts directly, so this trigger-based
+# template sensor does it every 15 minutes and reduces the hourly forecast to
+# three slots. The markdown card in weather_periods_card.yaml reads it.
+#
+# Install: paste the `template:` block into configuration.yaml (or merge it
+# into your existing `template:` list), set the weather entity below (three
+# places), then Developer Tools -> YAML -> Reload Template Entities. The
+# sensor fills in at the next quarter hour or after a restart.
+#
+# Result:
+#   state:      "Friday December 11, 2026"   (the day being shown)
+#   day:        "2026-12-11"
+#   tomorrow:   true after the rollover hour (display switches to tomorrow)
+#   periods:    [{name, condition, temp}, ...]  one per slot
+#
+# Slot rules (edit `slots` / `rollover` in the periods template to adjust):
+#   - Before a slot's representative hour, show the forecast for that hour.
+#   - During the slot, show the current hour's forecast.
+#   - After the slot ends, keep the last value it showed, so the morning
+#     column still reads sensibly after school.
+#   - From `rollover` (20 = 8 pm) on, show tomorrow's three slots.
+
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: /15
+      # Fill in right after a restart instead of sitting at "unknown" until
+      # the next quarter hour. The weather integration may still be loading
+      # at start, so also fire the moment the weather entity gets a value.
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: "{{ has_value('weather.forecast_home') }}"
+    action:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.forecast_home   # <-- your weather entity
+        data:
+          type: hourly
+        response_variable: hourly
+    sensor:
+      - name: Weather Periods
+        unique_id: weather_periods
+        icon: mdi:weather-partly-cloudy
+        state: >-
+          {%- set rollover = 20 -%}
+          {%- set base = today_at('00:00') + timedelta(days=1 if now().hour >= rollover else 0) -%}
+          {{ base.strftime('%A %B ') ~ base.day ~ base.strftime(', %Y') }}
+        attributes:
+          day: >-
+            {%- set rollover = 20 -%}
+            {{ (today_at('00:00') + timedelta(days=1 if now().hour >= rollover else 0)).date().isoformat() }}
+          tomorrow: >-
+            {%- set rollover = 20 -%}
+            {{ now().hour >= rollover }}
+          periods: >-
+            {%- set entity = 'weather.forecast_home' -%}
+            {#- [name, representative hour, slot end hour] -#}
+            {%- set slots = [['Morning', 8, 12], ['Afternoon', 15, 17], ['Evening', 18, 20]] -%}
+            {%- set rollover = 20 -%}
+            {%- set base = today_at('00:00') + timedelta(days=1 if now().hour >= rollover else 0) -%}
+            {%- set fc = hourly[entity].forecast if hourly is defined and hourly and entity in hourly else [] -%}
+            {%- set prev = (this.attributes.get('periods') or []) if this.attributes.get('day') == base.date().isoformat() else [] -%}
+            {%- set ns = namespace(out=[]) -%}
+            {%- for s in slots -%}
+              {%- set rep = base + timedelta(hours=s[1]) -%}
+              {%- set end = base + timedelta(hours=s[2]) -%}
+              {%- set target = rep if now() < rep else now() - timedelta(minutes=59) -%}
+              {%- set hit = namespace(f=none) -%}
+              {%- if now() < end -%}
+                {%- for f in fc if hit.f is none and as_datetime(f.datetime) >= target -%}
+                  {%- set hit.f = f -%}
+                {%- endfor -%}
+              {%- endif -%}
+              {%- if hit.f is not none -%}
+                {%- set t = hit.f.temperature -%}
+                {%- set ns.out = ns.out + [{'name': s[0], 'condition': hit.f.condition, 'temp': (t | round | int) if t is number else none}] -%}
+              {%- elif prev | length > loop.index0 and prev[loop.index0].condition -%}
+                {%- set ns.out = ns.out + [prev[loop.index0]] -%}
+              {%- else -%}
+                {%- set ns.out = ns.out + [{'name': s[0], 'condition': none, 'temp': none}] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.out }}

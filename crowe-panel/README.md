@@ -266,6 +266,23 @@ If the icon still doesn't turn black, the frontend version in use may name the c
 
 Separately, the icons only get as many physical pixels to work with as the compact 792×272 render viewport gives them — a quick comparison in a normal-size browser tab will always look sharper than the panel's native resolution allows, since that tab has far more room per icon. If icons are still too indistinct at 792×272 even once fully black, the next lever is a bigger `--mdc-icon-size` via the same `card_mod` block, not more image post-processing.
 
+#### Morning / afternoon / evening weather view
+
+[`ha_config/`](ha_config/) has a ready-made view: the date across the top, then three big columns (Morning, Afternoon, Evening), each with an icon, a temperature, and one word. It fills the whole 272 px height and uses only plain mdi icons, so it skips the `ha-weather-icon` problem above.
+
+![Weather periods preview](docs/images/weather_periods_preview.png)
+
+1. Paste [`weather_periods_template.yaml`](ha_config/weather_periods_template.yaml) into `configuration.yaml`. Change `weather.forecast_home` in all three places if your weather entity has a different name. Then reload template entities. This creates `sensor.weather_periods` from the hourly forecast every 15 minutes.
+2. Replace the e-paper view's YAML with [`weather_periods_view.yaml`](ha_config/weather_periods_view.yaml). It needs card-mod and the `epaper` theme. Also load card-mod as a frontend module so it styles the view before the render add-on takes its screenshot. If it's only a dashboard resource, the headless render can capture the card unstyled:
+
+   ```yaml
+   frontend:
+     extra_module_url:
+       - /local/community/lovelace-card-mod/card-mod.js
+   ```
+
+After a slot ends, its column keeps the last forecast it showed. From 8 pm on, the view shows tomorrow, so it's ready the night before school. The representative hours (8 am, 3 pm, 6 pm) are set in `slots` in the `periods` template. The rollover hour is `rollover = 20`, which appears in all four templates, so change every copy.
+
 ### 2. Allow the render service to load the dashboard without a login prompt
 
 The render service needs to open the dashboard URL without hitting HA's login page. The simplest supported way is a `trusted_networks` auth provider scoped to the add-on's internal Docker subnet (typically `172.30.32.0/23`), in your HA `configuration.yaml`:
